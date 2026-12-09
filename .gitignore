@@ -20,3 +20,9 @@ datalake/
 *.csv
 *.parquet
 *.orc
+
+Dockerfile
+docker-compose.yml
+requirements.txt
+run_project.sh
+.github/modernize/
