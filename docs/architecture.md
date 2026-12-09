@@ -173,3 +173,36 @@ Chaque ligne traitée ou rejetée garde aussi le nom de son fichier brut d'origi
 | … dont RTO dépassé / liés à un déploiement | 4 / 14 |
 | Lignes des indicateurs application / équipe | 2 160 / 540 |
 | Fichiers d'événements enrichis | 1 080 |
+
+## 9. Exposition SQL Hive (`hive/`)
+
+La couche Hive expose l'ensemble du Data Lake en SQL **uniquement via des tables externes (`CREATE EXTERNAL TABLE`)** dans une base dédiée (`dora_<user>`, jamais dans `default`). Supprimer une table Hive ne supprime donc jamais les fichiers HDFS sous-jacents.
+
+| Zone | Tables Hive créées | Format | Partitionnement |
+| --- | --- | --- | --- |
+| `raw/` | `raw_application_logs` | CSV (`TEXTFILE`, `skip.header.line.count=1`) | `year`, `month`, `day` |
+| `reference/` | `ref_applications`, `ref_teams`, `ref_team_budgets`, `ref_services`, `ref_sla_contracts`, `ref_deployments` | CSV (`TEXTFILE`, `skip.header.line.count=1`) | Aucun |
+| `processed/` | `processed_enriched_events` | Parquet | `event_date`, `app_id` |
+| `processed/` | `processed_incidents`, `processed_daily_app_metrics`, `processed_daily_team_metrics` | Parquet | `event_date` |
+| `audit/spark/` | `audit_rejected_events`, `audit_run_summary` | Parquet | `source_date` (rejets) / aucun (summary) |
+
+- **Correspondance HDFS ↔ Metastore** : `MSCK REPAIR TABLE` enregistre automatiquement dans le metastore toutes les partitions écrites par Spark, vérifiées ensuite avec `SHOW PARTITIONS`.
+- **Requêtes analytiques (`hive/02_analytics.hql`)** : couvrent le volume d'événements par jour, le top des applications en erreur en production, les dépassements SLA et la disponibilité observée vs cible, les indicateurs et budgets par équipe, ainsi que le bilan des incidents DORA et du `audit_run_summary`.
+- **Partition pruning (`EXPLAIN`)** : la comparaison `EXPLAIN` entre une requête filtrée sur `year='2026' AND month='01' AND day='15'` et la même requête sans filtre montre que le filtre de partition est poussé directement au niveau du `TableScan`, évitant de scanner tout l'historique.
+
+## 10. Indexation rapide HBase (`hbase/`)
+
+Conformément aux bonnes pratiques Big Data, **HBase ne duplique pas les 900 000 événements bruts** (qui restent dans HDFS et sont analysés par Spark/Hive). Il sert uniquement de **couche d'accès rapide par clé (< 10 ms)** pour deux cas d'usage opérationnels DORA :
+
+| Table HBase | Cas d'accès | RowKey | Familles de colonnes | Pré-découpage (`SPLITS`) |
+| --- | --- | --- | --- | --- |
+| `dora_<user>:incidents` | Rechercher un incident ou scanner les incidents d'une application sur une période | `app_id#event_date#incident_id` | `identity` (1v), `metrics` (1v), `state` (5v), `links` (1v), `audit` (5v) | 5 régions (`billing-worker#`, `fraud-detector#`, `notification-api#`, `risk-engine#`) |
+| `dora_<user>:app_latest_status` | Consulter instantanément le dernier état de prod d'une application | `app_id` | `status` (5v), `contract` (1v) | 1 région (12 lignes) |
+
+- **Liens vers HDFS** : chaque incident dans HBase stocke `links:evidence_path` qui pointe directement vers le dossier Parquet correspondant dans `processed/enriched_events/event_date=.../app_id=...` (pas de duplication de preuves).
+- **Versionnement** : `VERSIONS => 5` sur `state` et `audit` permet de suivre automatiquement le cycle de vie d'un incident (`OPEN` → `INVESTIGATING` → `RESOLVED`), et sur `app_latest_status:status` de garder l'historique des 5 derniers états connus.
+- **Chargement automatisé** : `spark/jobs/export_hbase_tsv.py` extrait uniquement les incidents et les derniers statuts depuis Parquet vers un staging TSV léger, puis `scripts/04_run_hbase.sh` les charge dans HBase via **`ImportTsv`** (job MapReduce distribué sur YARN).
+- **Limites du modèle HBase** :
+  - Rechercher un incident par `incident_id` seul (sans connaître `app_id`) ou filtrer par `incident_severity` impose un scan complet ou la création d'une table d'index secondaire.
+  - HBase n'est pas adapté aux agrégations analytiques multi-mois (rôle de Hive/Spark).
+  - En Docker local (un seul RegionServer), les 5 régions pré-splittées cohabitent sur la même machine ; sur le cluster multi-nœuds, elles se répartissent sur plusieurs RegionServers.
