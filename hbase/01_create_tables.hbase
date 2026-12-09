@@ -3,7 +3,7 @@
 begin
   create_namespace '{{NAMESPACE}}'
 rescue => e
-  puts "Namespace {{NAMESPACE}} déjà existant (#{e.message})"
+  puts "Namespace {{NAMESPACE}} deja existant (#{e.message})"
 end
 
 # Table 1 : Incidents DORA (RowKey = app_id#event_date#incident_id)
