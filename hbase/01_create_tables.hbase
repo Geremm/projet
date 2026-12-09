@@ -1,7 +1,9 @@
 # Création du namespace et des tables HBase DORA (idempotent)
 
-unless list_namespace.include?('{{NAMESPACE}}')
+begin
   create_namespace '{{NAMESPACE}}'
+rescue => e
+  puts "Namespace {{NAMESPACE}} déjà existant (#{e.message})"
 end
 
 # Table 1 : Incidents DORA (RowKey = app_id#event_date#incident_id)
