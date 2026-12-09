@@ -1,0 +1,27 @@
+version: '3.8'
+
+services:
+  spark:
+    build: .
+    container_name: spark-container
+    ports:
+      - "4040:4040" # Port Spark UI
+    volumes:
+      - .:/app
+    environment:
+      - SPARK_MASTER_URL=spark://spark-master:7077
+      - HADOOP_CONF_DIR=/opt/hadoop/etc/hadoop
+    command: ["bash", "/app/run_project.sh"]
+
+  hdfs:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: hdfs-container
+    environment:
+      - CLUSTER_NAME=test
+    ports:
+      - "9870:9870" # Port HDFS UI
+    volumes:
+      - hdfs-data:/hadoop/dfs/name
+
+volumes:
+  hdfs-data:
