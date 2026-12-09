@@ -1,9 +1,27 @@
-# Création de la table incidents
-create 'incidents', {NAME => 'details', VERSIONS => 1}, {NAME => 'metadata', VERSIONS => 1}
+# Création du namespace et des tables HBase DORA (idempotent)
 
-# Création de la table recent_events
-create 'recent_events', {NAME => 'info', VERSIONS => 1}, {NAME => 'stats', VERSIONS => 1}
+unless list_namespace.include?('{{NAMESPACE}}')
+  create_namespace '{{NAMESPACE}}'
+end
 
-# Ajouter des splits pour optimiser les accès
-split 'incidents', 'rowkey_split_1'
-split 'recent_events', 'rowkey_split_2'
+# Table 1 : Incidents DORA (RowKey = app_id#event_date#incident_id)
+# Pré-découpée en 5 régions pour équilibrer la charge entre RegionServers
+unless exists '{{NAMESPACE}}:incidents'
+  create '{{NAMESPACE}}:incidents',
+    { NAME => 'identity', VERSIONS => 1 },
+    { NAME => 'metrics',  VERSIONS => 1 },
+    { NAME => 'state',    VERSIONS => 5 },
+    { NAME => 'links',    VERSIONS => 1 },
+    { NAME => 'audit',    VERSIONS => 5 },
+    SPLITS => ['billing-worker#', 'fraud-detector#', 'notification-api#', 'risk-engine#']
+end
+
+# Table 2 : Dernier statut connu par application (RowKey = app_id)
+unless exists '{{NAMESPACE}}:app_latest_status'
+  create '{{NAMESPACE}}:app_latest_status',
+    { NAME => 'status',   VERSIONS => 5 },
+    { NAME => 'contract', VERSIONS => 1 }
+end
+
+list_namespace_tables '{{NAMESPACE}}'
+exit

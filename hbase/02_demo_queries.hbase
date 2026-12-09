@@ -1,11 +1,28 @@
-# Insérer des données dans la table incidents
-put 'incidents', 'row1', 'details:description', 'Incident 1 description'
-put 'incidents', 'row1', 'metadata:timestamp', '2023-10-01'
+# Démonstration des accès rapides HBase (RowKey, scan borné, filtres, versionnement)
 
-# Insérer des données dans la table recent_events
-put 'recent_events', 'row1', 'info:event_name', 'Event 1'
-put 'recent_events', 'row1', 'stats:count', '100'
+# 1. Volume chargé et répartition des régions
+count '{{NAMESPACE}}:incidents', INTERVAL => 100
+count '{{NAMESPACE}}:app_latest_status', INTERVAL => 50
+list_regions '{{NAMESPACE}}:incidents'
 
-# Scanner les données
-scan 'incidents'
-scan 'recent_events'
+# 2. Accès direct (get) au dernier statut connu d'une application (< 10 ms)
+get '{{NAMESPACE}}:app_latest_status', 'payment-api'
+get '{{NAMESPACE}}:app_latest_status', 'datalake-ingest', { COLUMN => 'status' }
+
+# 3. Scan borné (STARTROW / STOPROW) des incidents d'une application sur un mois
+scan '{{NAMESPACE}}:incidents', { STARTROW => 'datalake-ingest#2026-01-', STOPROW => 'datalake-ingest#2026-02-', COLUMNS => ['identity:incident_id', 'state:incident_severity', 'metrics:duration_minutes', 'links:evidence_path'] }
+
+# 4. Filtre par préfixe de RowKey (PrefixFilter)
+scan '{{NAMESPACE}}:incidents', { FILTER => "PrefixFilter('payment-api#')", LIMIT => 5 }
+
+# 5. Démonstration du versionnement sur le statut d'un incident (OPEN -> INVESTIGATING -> RESOLVED)
+put '{{NAMESPACE}}:incidents', 'payment-api#2026-01-15#INC-DEMO-0001', 'identity:incident_id', 'INC-DEMO-0001'
+put '{{NAMESPACE}}:incidents', 'payment-api#2026-01-15#INC-DEMO-0001', 'state:status', 'OPEN'
+put '{{NAMESPACE}}:incidents', 'payment-api#2026-01-15#INC-DEMO-0001', 'audit:last_update_reason', 'incident opened for demo'
+put '{{NAMESPACE}}:incidents', 'payment-api#2026-01-15#INC-DEMO-0001', 'state:status', 'INVESTIGATING'
+put '{{NAMESPACE}}:incidents', 'payment-api#2026-01-15#INC-DEMO-0001', 'audit:last_update_reason', 'team_payments investigating'
+put '{{NAMESPACE}}:incidents', 'payment-api#2026-01-15#INC-DEMO-0001', 'state:status', 'RESOLVED'
+put '{{NAMESPACE}}:incidents', 'payment-api#2026-01-15#INC-DEMO-0001', 'audit:last_update_reason', 'service recovered'
+
+get '{{NAMESPACE}}:incidents', 'payment-api#2026-01-15#INC-DEMO-0001', { COLUMN => 'state:status', VERSIONS => 5 }
+exit
