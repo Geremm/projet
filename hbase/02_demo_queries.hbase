@@ -1,0 +1,11 @@
+# Insérer des données dans la table incidents
+put 'incidents', 'row1', 'details:description', 'Incident 1 description'
+put 'incidents', 'row1', 'metadata:timestamp', '2023-10-01'
+
+# Insérer des données dans la table recent_events
+put 'recent_events', 'row1', 'info:event_name', 'Event 1'
+put 'recent_events', 'row1', 'stats:count', '100'
+
+# Scanner les données
+scan 'incidents'
+scan 'recent_events'
