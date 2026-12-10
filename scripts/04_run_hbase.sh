@@ -32,6 +32,7 @@ if [ "${MODE}" = "cluster" ] && [[ "${MASTER}" != local* ]]; then
 else
   spark-submit \
     --master "${SPARK_MASTER:-local[*]}" \
+    --deploy-mode client \
     "${PROJECT_ROOT}/spark/jobs/export_hbase_tsv.py" \
     --base-path "${BASE_PATH}"
 fi
