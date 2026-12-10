@@ -7,7 +7,8 @@ Chaîne Big Data complète et reproductible (Docker `tp-hadoop` et Cluster Hadoo
 ```text
 projet/
 ├── docs/
-│   └── architecture.md              # Architecture, schémas, justifications techniques et résultats attendus
+│   ├── architecture.md              # Architecture, schémas et justifications techniques
+│   ├── results.md                   # Résultats réels (Docker vs Cluster), volumétrie, Hive, HBase et analyse
 ├── scripts/
 │   ├── 01_init_hdfs.sh              # Chargement de raw/ et reference/ dans /user/$USER/datalake
 │   ├── 02_run_spark.sh              # Packaging + spark-submit du pipeline Spark (docker ou cluster)
@@ -64,4 +65,4 @@ chmod +x scripts/*.sh
 ./scripts/04_run_hbase.sh docker            # ou: ./scripts/04_run_hbase.sh cluster
 ```
 
-Voir [`docs/architecture.md`](docs/architecture.md) pour le détail des schémas, des règles de qualité, du partitionnement, des requêtes Hive et du modèle HBase.
+Voir [`docs/architecture.md`](docs/architecture.md) pour la conception détaillée, [`docs/results.md`](docs/results.md) pour les résultats d'exécution réels (Docker vs Cluster)
